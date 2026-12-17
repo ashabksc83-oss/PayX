@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PAYX — Demo Payment Simulator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root { --blue:#1a73e8; --ink:#202124; --muted:#5f6368; --bg:#f5f8ff; }
+    * { box-sizing:border-box }
+    body { margin:0; font-family:Arial, sans-serif; color:var(--ink); background:var(--bg); }
+    header { background:white; border-bottom:1px solid #e6eaf2; padding:16px 20px; display:flex; justify-content:space-between; align-items:center; }
+    .brand { color:var(--blue); font-size:23px; font-weight:800; letter-spacing:.3px; }
+    .demo { font-size:11px; font-weight:800; color:#8a4b00; background:#fff0d5; padding:7px 10px; border-radius:20px; }
+    main { width:min(920px, 92%); margin:28px auto; }
+    .notice { background:#e8f0fe; color:#174ea6; padding:12px 15px; border-radius:12px; font-size:13px; line-height:1.5; margin-bottom:18px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+    .card { background:white; padding:22px; border-radius:18px; box-shadow:0 4px 18px #1b4d8a0d; }
+    h1 { font-size:25px; margin:0 0 8px; }
+    h2 { font-size:18px; margin:0 0 16px; }
+    p { color:var(--muted); line-height:1.5; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:700; margin:15px 0 7px; }
+    input { width:100%; border:1px solid #dadce0; border-radius:10px; padding:13px; font-size:16px; outline:none; }
+    input:focus { border-color:var(--blue); box-shadow:0 0 0 2px #1a73e822; }
+    button { border:0; border-radius:24px; background:var(--blue); color:white; font-weight:700; padding:13px 18px; font-size:14px; cursor:pointer; }
+    button.secondary { background:#e8f0fe; color:var(--blue); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:18px; }
+    #qrcode { min-height:220px; display:flex; align-items:center; justify-content:center; margin:12px auto; padding:12px; width:230px; background:white; border:1px dashed #c8d4e5; border-radius:14px; }
+    #qrcode img, #qrcode canvas { max-width:100%; height:auto; }
+    .placeholder { color:#8993a4; font-size:13px; text-align:center; }
+    .center { text-align:center; }
+    .amount { font-size:32px; font-weight:800; margin:10px 0; }
+    .pill { display:inline-block; background:#e8f0fe; color:#174ea6; border-radius:20px; padding:6px 10px; font-size:11px; font-weight:800; }
+    .success { display:none; text-align:center; padding:20px 8px; }
+    .check { margin:0 auto 12px; width:64px; height:64px; border-radius:50%; background:#e6f4ea; color:#188038; display:grid; place-items:center; font-size:35px; }
+    .history { margin-top:18px; }
+    .transaction { border-top:1px solid #edf0f5; padding:12px 0; display:flex; justify-content:space-between; gap:10px; font-size:13px; }
+    footer { text-align:center; color:#7b8492; font-size:12px; padding:25px 10px 35px; }
+    @media(max-width:700px) { .grid { grid-template-columns:1fr; } main { margin:18px auto; } .card { padding:18px; } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">PAYX</div>
+  <div class="demo">DEMO • NO REAL MONEY</div>
+</header>
+<main>
+  <div class="notice"><b>Simulation only.</b> PAYX is a fictional payment demo. It does not connect to UPI, banks, or payment services. Never use this page as proof of a real payment.</div>
+  <section id="generatorView">
+    <div class="grid">
+      <div class="card">
+        <h1>QR payment generator</h1>
+        <p>Create a custom QR code that opens your PAYX demo payment page on another device.</p>
+        <label for="recipient">Recipient name</label>
+        <input id="recipient" maxlength="35" value="Demo Store" placeholder="e.g. Demo Store">
+        <label for="upi">Demo ID (not a real UPI ID)</label>
+        <input id="upi" maxlength="45" value="demostore@payx.demo" placeholder="e.g. shop@payx.demo">
+        <label for="amount">Amount (₹)</label>
+        <input id="amount" type="number" min="1" max="100000" step="1" value="100">
+        <div class="actions">
+          <button onclick="generateQR()">Generate fake QR</button>
+          <button class="secondary" onclick="resetForm()">Reset</button>
+        </div>
+      </div>
+      <div class="card center">
+        <h2>Your custom QR code</h2>
+        <span class="pill">PAYX DEMO QR</span>
+        <div id="qrcode"><div class="placeholder">Your QR code will appear here.</div></div>
+        <div id="qrSummary" class="center"><p>Enter the details and tap Generate fake QR.</p></div>
+        <div class="actions" style="justify-content:center">
+          <button class="secondary" id="downloadBtn" onclick="downloadQR()" disabled>Download QR</button>
+          <button class="secondary" id="copyBtn" onclick="copyLink()" disabled>Copy demo link</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="paymentView" style="display:none">
+    <div class="card center" style="max-width:480px;margin:auto">
+      <span class="pill">DEMO PAYMENT REQUEST</span>
+      <h1 style="margin-top:15px">Paying</h1>
+      <div class="amount" id="payAmount">₹0</div>
+      <h2 id="payRecipient">Demo Store</h2>
+      <p id="payId">demostore@payx.demo</p>
+      <p>This is a simulated payment. No money will be sent or received.</p>
+      <button id="payButton" onclick="simulatePayment()" style="width:100%;margin-top:12px">PAY (SIMULATE)</button>
+      <div class="success" id="successBox">
+        <div class="check">✓</div>
+        <h2>Demo payment successful!</h2>
+        <div class="amount" id="successAmount"></div>
+        <p>This is a fictional confirmation, not a real transaction.</p>
+        <button class="secondary" onclick="location.href=location.pathname">Back to QR generator</button>
+      </div>
+    </div>
+  </section>
+  <section class="card history" id="historyCard" style="display:none">
+    <h2>Demo transaction history</h2>
+    <div id="historyList"><p>No simulated payments yet.</p></div>
+  </section>
+</main>
+<footer>PAYX is an independent fictional demo and is not affiliated with Google Pay, UPI, or any bank.</footer>
+<script>
+  let currentLink = "";
+  let qrInstance = null;
+  const params = new URLSearchParams(location.search);
+
+  function safeText(value, max) { return String(value || "").trim().slice(0, max); }
+  function money(value) { return "₹" + Number(value).toLocaleString("en-IN"); }
+
+  function generateQR() {
+    const recipient = safeText(document.getElementById("recipient").value, 35);
+    const upi = safeText(document.getElementById("upi").value, 45);
+    const amount = Number(document.getElementById("amount").value);
+    if (!recipient || !upi || !Number.isFinite(amount) || amount < 1 || amount > 100000) {
+      alert("Enter a recipient, demo ID, and an amount between ₹1 and ₹1,00,000.");
+      return;
+    }
+    if (!location.host) {
+      alert("First host this website online. Then open its public link and generate the QR code.");
+      return;
+    }
+    const link = new URL(location.pathname, location.origin);
+    link.searchParams.set("demo", "1");
+    link.searchParams.set("name", recipient);
+    link.searchParams.set("id", upi);
+    link.searchParams.set("amount", String(Math.round(amount)));
+    currentLink = link.toString();
+
+    const box = document.getElementById("qrcode");
+    box.innerHTML = "";
+    qrInstance = new QRCode(box, { text: currentLink, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+    document.getElementById("qrSummary").innerHTML = `<p><b>${escapeHTML(recipient)}</b><br>${money(amount)}<br><small>Scan to open the PAYX demo page.</small></p>`;
+    document.getElementById("downloadBtn").disabled = false;
+    document.getElementById("copyBtn").disabled = false;
+  }
+  function escapeHTML(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function downloadQR() {
+    const canvas = document.querySelector("#qrcode canvas");
+    const img = document.querySelector("#qrcode img");
+    const data = canvas ? canvas.toDataURL("image/png") : (img ? img.src : "");
+    if (!data) return;
+    const a = document.createElement("a"); a.href = data; a.download = "PAYX-demo-QR.png"; a.click();
+  }
+  async function copyLink() {
+    if (!currentLink) return;
+    try { await navigator.clipboard.writeText(currentLink); alert("Demo link copied!"); }
+    catch { prompt("Copy this demo link:", currentLink); }
+  }
+  function resetForm() {
+    document.getElementById("recipient").value = "Demo Store";
+    document.getElementById("upi").value = "demostore@payx.demo";
+    document.getElementById("amount").value = "100";
+    document.getElementById("qrcode").innerHTML = '<div class="placeholder">Your QR code will appear here.</div>';
+    document.getElementById("qrSummary").innerHTML = "<p>Enter the details and tap Generate fake QR.</p>";
+    document.getElementById("downloadBtn").disabled = true;
+    document.getElementById("copyBtn").disabled = true;
+    currentLink = "";
+  }
+  function showPayment() {
+    const amount = Number(params.get("amount"));
+    const name = safeText(params.get("name"), 35);
+    const id = safeText(params.get("id"), 45);
+    if (params.get("demo") !== "1" || !Number.isFinite(amount) || amount < 1 || amount > 100000 || !name || !id) return;
+    document.getElementById("generatorView").style.display = "none";
+    document.getElementById("paymentView").style.display = "block";
+    document.getElementById("payAmount").textContent = money(amount);
+    document.getElementById("payRecipient").textContent = name;
+    document.getElementById("payId").textContent = id;
+  }
+  function simulatePayment() {
+    const amount = Number(params.get("amount"));
+    document.getElementById("payButton").disabled = true;
+    document.getElementById("payButton").textContent = "PROCESSING DEMO…";
+    setTimeout(() => {
+      document.getElementById("payButton").style.display = "none";
+      document.getElementById("successAmount").textContent = money(amount);
+      document.getElementById("successBox").style.display = "block";
+      const row = document.createElement("div");
+      row.className = "transaction";
+      const left = document.createElement("span");
+      left.textContent = safeText(params.get("name"), 35) + " · DEMO";
+      const right = document.createElement("b");
+      right.textContent = money(amount);
+      row.append(left, right);
+      const list = document.getElementById("historyList");
+      if (list.querySelector("p")) list.innerHTML = "";
+      list.prepend(row);
+      document.getElementById("historyCard").style.display = "block";
+    }, 900);
+  }
+  showPayment();
+</script>
+</body>
+</html>
